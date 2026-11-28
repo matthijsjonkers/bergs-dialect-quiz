@@ -164,6 +164,24 @@
   .flag-row button:active { background: #444; }
   .flag-empty { font-size: .85rem; color: #999; line-height: 1.45; }
 
+  #statsModal p { font-size: .8rem; line-height: 1.45; color: #aaa; margin: 0; }
+  #statsList { margin-top: 1rem; max-height: 50vh; overflow-y: auto; }
+  .stat-head {
+    font-size: .8rem; color: #3a8; font-weight: 600; margin: 1rem 0 .25rem;
+  }
+  .stat-head:first-child { margin-top: 0; }
+  .stat-row {
+    display: flex; align-items: baseline; gap: .5rem;
+    padding: .35rem 0; border-bottom: 1px solid #2a2a2a;
+    font-size: .85rem; color: #ccc;
+  }
+  .stat-row .stat-label { flex: 1 1 auto; }
+  .stat-row .stat-value {
+    flex: 0 0 auto; color: #eee; font-variant-numeric: tabular-nums;
+  }
+  .stat-row.stat-sub { color: #999; font-size: .78rem; border-bottom: none; padding-top: 0; }
+  .stat-row.stat-sub .stat-value { color: #999; }
+
   #updateModal p { font-size: .9rem; line-height: 1.45; color: #ccc; margin: 0; }
   #updateNowBtn {
     background: #1e8a4c; color: #fff; border: 1px solid #2fb86b;
@@ -210,6 +228,7 @@
     <button id="exportProgressBtn">Voortgang exporteren naar bestand</button>
     <button id="importProgressBtn">Voortgang importeren uit bestand</button>
     <input id="importProgressInput" type="file" accept="application/json" hidden>
+    <button id="statsBtn">📊 Overzicht: hoe vaak had je het fout</button>
     <button id="flagListBtn">⚑ Gemarkeerde fragmenten bekijken (0)</button>
     <button id="forceDownloadBtn">Mp3's nu downloaden (forceren, ongeacht wifi-detectie)</button>
     <button id="trainVoiceBtn" hidden>🎤 Stem oefenen (leer de app jouw “ja” en “nee”)</button>
@@ -240,6 +259,19 @@
     <div id="trainLearned"></div>
     <button id="trainResetBtn">Geoefende uitspraken wissen</button>
     <button id="trainCloseBtn">Sluiten</button>
+  </div>
+</div>
+
+<div id="statsModal" class="modal hidden">
+  <div class="modal-content">
+    <h2>Hoe vaak had je het fout</h2>
+    <p>Hoeveel woorden je één keer fout had, hoeveel twee keer, enzovoort —
+       opgeteld over al je beurten heen. Hoe vaker een woord fout ging, hoe
+       harder het nog oefenen vraagt. Dit telt mee met je voortgang en gaat
+       dus weg als je die wist. De markeringen "klopt niet" staan er los
+       van.</p>
+    <div id="statsList"></div>
+    <button id="statsCloseBtn">Sluiten</button>
   </div>
 </div>
 
@@ -274,6 +306,16 @@
     <h2>Over Dieje Lekt</h2>
     <div id="aboutMeta">Laden…</div>
     <div id="aboutChanges">
+      <h3>28 november 2026</h3>
+      <ul>
+        <li>Nieuw onder ⚙: <b>Overzicht: hoe vaak had je het fout</b>. Daar staat
+            hoeveel woorden je één keer fout had, hoeveel twee keer, enzovoort —
+            opgeteld over al je beurten heen, plus hoeveel fragmenten je als
+            "klopt niet" gemarkeerd hebt.</li>
+        <li>Woorden die je al geoefend had en op "niet gekend" stonden beginnen
+            in dat overzicht op één fout; vanaf nu wordt er echt doorgeteld.</li>
+      </ul>
+
       <h3>23 november 2026</h3>
       <ul>
         <li>Nieuw: klopt een fragment niet (verkeerde spelling, betekenis of een
@@ -384,6 +426,29 @@
     return out;
   }
 
+  // Hoe vaak je een woord fout had, opgeteld over alle beurten. lastResults
+  // onthoudt alleen je láátste antwoord en kan dus niet laten zien welke
+  // woorden je structureel mist; daar is deze teller voor.
+  function loadWrongCounts(raw, lastResults) {
+    const out = {};
+    if (raw && typeof raw === "object") {
+      Object.keys(raw).forEach(function (id) {
+        const n = Math.floor(Number(raw[id]));
+        if (n > 0) out[id] = n;
+      });
+      return out;
+    }
+    // Opslag van vóór deze teller (of een oudere export): wie nu op "niet
+    // gekend" staat had het in elk geval één keer fout, zodat het overzicht
+    // niet bij nul begint voor woorden die je al geoefend hebt.
+    if (lastResults && typeof lastResults === "object") {
+      Object.keys(lastResults).forEach(function (id) {
+        if (lastResults[id] === "niet") out[id] = 1;
+      });
+    }
+    return out;
+  }
+
   const stored = loadStored();
 
   const state = {
@@ -391,6 +456,7 @@
     voiceEnabled: stored.voiceEnabled === true,   // handsfree antwoorden met "ja"/"nee"
     lastResults: stored.lastResults || {},        // wordId -> 'gekend' | 'niet'
     lastRoundCounts: stored.lastRoundCounts || null, // { gekend, niet }
+    wrongCounts: loadWrongCounts(stored.wrongCounts, stored.lastResults), // wordId -> aantal keer fout
     flagged: loadFlagged(stored.flagged),         // wordId -> true, "dit fragment klopt niet"
     // Hoeveel mp3's er gedownload zijn wordt bewust NIET opgeslagen: dat
     // getal bleek te kunnen afwijken van de werkelijkheid (afgebroken
@@ -414,6 +480,7 @@
       voiceEnabled: state.voiceEnabled,
       lastResults: state.lastResults,
       lastRoundCounts: state.lastRoundCounts,
+      wrongCounts: state.wrongCounts,
       flagged: state.flagged,
       // Zelf aangeleerde uitspraken van "ja"/"nee"; zie de spraaksectie.
       // Wordt pas verderop gevuld, maar saveState() draait nooit eerder.
@@ -449,6 +516,10 @@
   const importProgressBtn = document.getElementById("importProgressBtn");
   const importProgressInput = document.getElementById("importProgressInput");
   const forceDownloadBtn = document.getElementById("forceDownloadBtn");
+  const statsBtn = document.getElementById("statsBtn");
+  const statsModal = document.getElementById("statsModal");
+  const statsList = document.getElementById("statsList");
+  const statsCloseBtn = document.getElementById("statsCloseBtn");
   const flagListBtn = document.getElementById("flagListBtn");
   const flagModal = document.getElementById("flagModal");
   const flagList = document.getElementById("flagList");
@@ -2390,6 +2461,11 @@
     if (result === "gekend") playTone("ping"); else playTone("buzz");
 
     state.lastResults[state.currentWord.id] = result;
+    if (result === "niet") {
+      // Blijft doortellen over beurten heen; zie het overzicht onder ⚙.
+      const id = state.currentWord.id;
+      state.wrongCounts[id] = (state.wrongCounts[id] || 0) + 1;
+    }
     state.roundCounts[result] += 1;
     saveState();
     updateScoreOverview();
@@ -2420,6 +2496,75 @@
     syncVoiceInput();
     releaseQuizWakeLock();
     showPendingUpdatePrompt();
+  }
+
+  // ---------------------------------------------------------------------
+  // Overzicht: hoe vaak had je welk woord fout
+  // ---------------------------------------------------------------------
+  // De score bovenin laat alleen je laatste antwoord per woord zien. Hier
+  // staat hoeveel woorden je één keer fout had, hoeveel twee keer, enzovoort,
+  // opgeteld over alle beurten — zo zie je waar het echt blijft haken.
+  // Er wordt geteld over de huidige woordenlijst: tellers van fragmenten die
+  // er niet meer in zitten blijven wel bewaard, maar tellen niet mee.
+  function statsRow(label, value, extraClass) {
+    const row = document.createElement("div");
+    row.className = "stat-row" + (extraClass ? " " + extraClass : "");
+    const l = document.createElement("span");
+    l.className = "stat-label";
+    l.textContent = label;
+    const v = document.createElement("span");
+    v.className = "stat-value";
+    v.textContent = value;
+    row.appendChild(l);
+    row.appendChild(v);
+    statsList.appendChild(row);
+  }
+
+  function statsHead(tekst) {
+    const h = document.createElement("div");
+    h.className = "stat-head";
+    h.textContent = tekst;
+    statsList.appendChild(h);
+  }
+
+  function renderStats() {
+    statsList.textContent = "";
+    if (!WORDS.length) {
+      const leeg = document.createElement("div");
+      leeg.className = "flag-empty";
+      leeg.textContent = "De woordenlijst is nog niet geladen.";
+      statsList.appendChild(leeg);
+      return;
+    }
+
+    const perAantal = {};   // aantal keer fout -> aantal woorden
+    let hoogste = 0;
+    let metFout = 0;        // woorden die minstens één keer fout gingen
+    let foutTotaal = 0;     // alle foute antwoorden bij elkaar
+    let ongeoefend = 0;
+    WORDS.forEach(function (word) {
+      const n = state.wrongCounts[word.id] || 0;
+      perAantal[n] = (perAantal[n] || 0) + 1;
+      if (n > hoogste) hoogste = n;
+      if (n > 0) { metFout += 1; foutTotaal += n; }
+      if (!state.lastResults[word.id]) ongeoefend += 1;
+    });
+
+    statsHead("Woorden per aantal fouten");
+    statsRow("Nog nooit fout gehad", perAantal[0] || 0);
+    statsRow("waarvan nog nooit geoefend", ongeoefend, "stat-sub");
+    for (let n = 1; n <= hoogste; n++) {
+      if (!perAantal[n]) continue; // lege tussenstanden weglaten
+      statsRow(n + "× fout gehad", perAantal[n]);
+    }
+
+    statsHead("Totalen");
+    statsRow("Woorden met minstens één fout", metFout);
+    statsRow("Foute antwoorden in totaal", foutTotaal);
+    statsRow("Woorden in de lijst", WORDS.length);
+
+    statsHead("Markeringen");
+    statsRow("Gemarkeerd als “klopt niet”", flaggedCount());
   }
 
   // ---------------------------------------------------------------------
@@ -2540,6 +2685,15 @@
   }
 
   flagBtn.addEventListener("click", toggleFlag);
+
+  statsBtn.addEventListener("click", function () {
+    renderStats();
+    statsModal.classList.remove("hidden");
+  });
+
+  statsCloseBtn.addEventListener("click", function () {
+    statsModal.classList.add("hidden");
+  });
 
   flagListBtn.addEventListener("click", function () {
     renderFlagList();
@@ -2705,6 +2859,7 @@
   resetProgressBtn.addEventListener("click", function () {
     state.lastResults = {};
     state.lastRoundCounts = null;
+    state.wrongCounts = {};
     saveState();
     updateScoreOverview();
     settingsModal.classList.add("hidden");
@@ -2729,6 +2884,7 @@
       exportedAt: new Date().toISOString(),
       lastResults: state.lastResults,
       lastRoundCounts: state.lastRoundCounts,
+      wrongCounts: state.wrongCounts,
       flagged: state.flagged,
       voiceLearned: learned,
       voiceProfiles: storedProfiles()
@@ -2763,6 +2919,9 @@
       if (!confirm("Dit vervangt je huidige voortgang door de " + count + " woorden uit dit bestand. Doorgaan?")) return;
       state.lastResults = data.lastResults;
       state.lastRoundCounts = data.lastRoundCounts || null;
+      // Een export van vóór deze teller heeft geen wrongCounts; die wordt dan
+      // net als bij oude opslag afgeleid uit de meegeleverde lastResults.
+      state.wrongCounts = loadWrongCounts(data.wrongCounts, data.lastResults);
       // Markeringen alleen overnemen als het bestand ze heeft; een oudere
       // export zou ze anders wissen.
       if (data.flagged) {

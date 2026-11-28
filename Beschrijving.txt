@@ -100,6 +100,21 @@ Hoe het werkt
    beurten, zodat je vooral herhaalt wat je nog niet kent.
 9. Aan het eind van een beurt zie je hoeveel je gekend/niet gekend hebt.
    Je voortgang wordt lokaal bewaard (blijft staan na het sluiten van de app).
+10. Onder ⚙ → "Overzicht: hoe vaak had je het fout" staat hoeveel woorden je
+   één keer fout had, hoeveel twee keer, enzovoort — opgeteld over al je
+   beurten heen, en niet alleen je laatste antwoord zoals de score bovenin.
+   Eronder staan de totalen (woorden met minstens één fout, alle foute
+   antwoorden bij elkaar, woorden in de lijst) en hoeveel fragmenten je als
+   "klopt niet" gemarkeerd hebt.
+   - De teller loopt per fout antwoord. Een woord dat je drie keer in één
+     beurt tegenkomt (zie punt 8) kan dus ook in één beurt meerdere fouten
+     oplopen.
+   - Hij hoort bij je voortgang: "Voortgang wissen" zet hem op nul, en hij
+     gaat mee in het export/import-bestand. Had je al geoefend voordat deze
+     teller bestond, dan begint elk woord dat op "niet gekend" stond op één
+     fout; de rest op nul.
+   - Geteld wordt over de huidige woordenlijst. Verdwijnt een fragment uit
+     de lijst, dan telt zijn teller niet meer mee (maar blijft wel bewaard).
 
 Techniek
 - De mp3's blijven gewone losse bestanden in de map "mp3" (niet ingebakken

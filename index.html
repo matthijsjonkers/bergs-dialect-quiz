@@ -109,11 +109,23 @@
   }
   .modal-content h2 { margin-top: 0; font-size: 1.1rem; }
   .field-row { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+  .field-row label { flex: 1 1 auto; }
   .field-row input[type=number] {
     width: 4.5rem; padding: .4rem; border-radius: 6px; border: 1px solid #555;
     background: #111; color: #eee; font-size: 1rem;
   }
+  .field-row select {
+    flex: 0 1 auto; max-width: 60%; padding: .4rem; border-radius: 6px;
+    border: 1px solid #555; background: #111; color: #eee; font-size: .9rem;
+  }
   .modal-content > button { margin-top: 1rem; width: 100%; padding: .6rem; }
+
+  .setting-block {
+    border-top: 1px solid #2a2a2a; margin-top: 1rem; padding-top: .9rem;
+  }
+  .setting-head { font-size: .8rem; color: #3a8; font-weight: 600; margin-bottom: .35rem; }
+  .setting-note { font-size: .78rem; line-height: 1.45; color: #999; margin: 0 0 .75rem; }
+  .setting-block button { width: 100%; padding: .6rem; }
   #swWarning {
     font-size: .8rem; color: #f0a04b; margin-top: .75rem;
   }
@@ -207,6 +219,7 @@
   <div id="controlStrip">
     <button id="settingsBtn" title="Instellingen">⚙</button>
     <button id="startBtn" disabled>Laden…</button>
+    <button id="listenBtn" title="Luisteren: fragmenten achter elkaar afspelen, zonder te antwoorden" disabled>🎧</button>
     <button id="replayBtn" title="Woord opnieuw afspelen" disabled>🔁</button>
     <button id="flagBtn" title="Dit fragment klopt niet" disabled>⚑</button>
     <button id="voiceBtn" title="Spraakbediening: antwoord met &quot;ja&quot; of &quot;nee&quot;" hidden>🎤</button>
@@ -224,6 +237,30 @@
       <label for="pauseInput">Pauze tussen woorden (seconden):</label>
       <input id="pauseInput" type="number" min="0" max="10" step="1" value="1">
     </div>
+
+    <div class="setting-block">
+      <div class="setting-head">🎧 Luisteren zonder antwoorden</div>
+      <p class="setting-note">Speelt fragmenten achter elkaar af — je hoeft niets te
+         beantwoorden en er verandert niets aan je voortgang. Handig om de woorden die
+         je het vaakst fout had nog eens langs te laten komen. Met 🎧 in de bedieningsbalk
+         start je dit later meteen, met de keuze die hier staat.</p>
+      <div class="field-row">
+        <label for="listenSourceSelect">Welke fragmenten:</label>
+        <select id="listenSourceSelect">
+          <option value="vaakst">Vaakst fout gehad</option>
+          <option value="niet">Nu op "niet gekend"</option>
+          <option value="gemarkeerd">Gemarkeerd als "klopt niet"</option>
+          <option value="alle">Alle woorden (door elkaar)</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <label for="listenCountInput">Hoeveel fragmenten:</label>
+        <input id="listenCountInput" type="number" min="1" max="9999" step="1" value="20">
+      </div>
+      <button id="listenStartBtn">▶️ Luisteren starten</button>
+      <div id="listenInfo" class="setting-note" style="margin: .5rem 0 0;"></div>
+    </div>
+
     <button id="resetProgressBtn">Voortgang wissen (alle woorden opnieuw "niet gekend")</button>
     <button id="exportProgressBtn">Voortgang exporteren naar bestand</button>
     <button id="importProgressBtn">Voortgang importeren uit bestand</button>
@@ -306,6 +343,20 @@
     <h2>Over Dieje Lekt</h2>
     <div id="aboutMeta">Laden…</div>
     <div id="aboutChanges">
+      <h3>10 december 2026</h3>
+      <ul>
+        <li>Nieuw: <b>🎧 luisteren zonder antwoorden</b>. De fragmenten spelen
+            dan achter elkaar af en je hoeft niets te beoordelen — handig onder
+            het rijden. Je voortgang verandert er niet van.</li>
+        <li>Onder ⚙ kies je welke fragmenten dat zijn: de woorden die je het
+            <b>vaakst fout</b> had, de woorden die nu op "niet gekend" staan, de
+            met ⚑ gemarkeerde fragmenten, of gewoon alle woorden door elkaar —
+            en hoeveel het er achter elkaar zijn.</li>
+        <li>Met 🎧 in de bedieningsbalk start en stop je het luisteren meteen,
+            met de keuze die onder ⚙ staat. Met 🔁 hoor je het laatste fragment
+            nog eens, en ⚑ blijft ook tijdens het luisteren werken.</li>
+      </ul>
+
       <h3>28 november 2026</h3>
       <ul>
         <li>Nieuw onder ⚙: <b>Overzicht: hoe vaak had je het fout</b>. Daar staat
@@ -451,8 +502,26 @@
 
   const stored = loadStored();
 
+  // Welke fragmenten de luisterstand pakt. Onbekende waarden uit een ouder
+  // of handmatig bewerkt opslagbestand vallen terug op "vaakst".
+  const LISTEN_SOURCES = ["vaakst", "niet", "gemarkeerd", "alle"];
+
+  function loadListenSource(raw) {
+    return LISTEN_SOURCES.indexOf(raw) === -1 ? "vaakst" : raw;
+  }
+
+  // Ruim boven het aantal fragmenten: wie "alle woorden" kiest moet er ook
+  // echt alle achter elkaar kunnen zetten.
+  function loadListenCount(raw) {
+    const n = Math.floor(Number(raw));
+    if (!(n > 0)) return 20;
+    return Math.min(n, 9999);
+  }
+
   const state = {
     pauseMs: (stored.pauseMs != null ? stored.pauseMs : 1000),
+    listenSource: loadListenSource(stored.listenSource), // zie LISTEN_SOURCES
+    listenCount: loadListenCount(stored.listenCount),    // hoeveel fragmenten per luisterbeurt
     voiceEnabled: stored.voiceEnabled === true,   // handsfree antwoorden met "ja"/"nee"
     lastResults: stored.lastResults || {},        // wordId -> 'gekend' | 'niet'
     lastRoundCounts: stored.lastRoundCounts || null, // { gekend, niet }
@@ -462,7 +531,8 @@
     // getal bleek te kunnen afwijken van de werkelijkheid (afgebroken
     // download) en werd dan toch geloofd. Het wordt nu elke keer opnieuw
     // uit Cache Storage geteld, zie refreshSyncState().
-    phase: "idle",       // idle | answering | summary
+    phase: "idle",       // idle | answering | listening
+    mode: "quiz",        // quiz | luister (alleen van belang zolang running)
     queue: [],
     queueIndex: -1,
     currentWord: null,
@@ -477,6 +547,8 @@
   function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       pauseMs: state.pauseMs,
+      listenSource: state.listenSource,
+      listenCount: state.listenCount,
       voiceEnabled: state.voiceEnabled,
       lastResults: state.lastResults,
       lastRoundCounts: state.lastRoundCounts,
@@ -497,6 +569,7 @@
   const greenZone = document.getElementById("greenZone");
   const statusText = document.getElementById("statusText");
   const startBtn = document.getElementById("startBtn");
+  const listenBtn = document.getElementById("listenBtn");
   const replayBtn = document.getElementById("replayBtn");
   const flagBtn = document.getElementById("flagBtn");
   const voiceBtn = document.getElementById("voiceBtn");
@@ -544,6 +617,10 @@
   const debugInfo = document.getElementById("debugInfo");
   const voiceLogInfo = document.getElementById("voiceLogInfo");
   const pauseInput = document.getElementById("pauseInput");
+  const listenSourceSelect = document.getElementById("listenSourceSelect");
+  const listenCountInput = document.getElementById("listenCountInput");
+  const listenStartBtn = document.getElementById("listenStartBtn");
+  const listenInfo = document.getElementById("listenInfo");
   const swWarning = document.getElementById("swWarning");
   const player = document.getElementById("player");
   const cacheProgressWrap = document.getElementById("cacheProgressWrap");
@@ -551,6 +628,8 @@
   const cacheProgressFill = document.getElementById("cacheProgressFill");
 
   pauseInput.value = Math.round(state.pauseMs / 1000);
+  listenSourceSelect.value = state.listenSource;
+  listenCountInput.value = state.listenCount;
 
   function updateScoreOverview() {
     const total = WORDS.length;
@@ -583,6 +662,7 @@
       updateScoreOverview();
       startBtn.disabled = false;
       startBtn.textContent = "Start quiz";
+      updateListenBtn(); // 🎧 kan pas iets zodra de woordenlijst er is
       statusText.textContent = "Start de quiz om te beginnen.";
       updateWifiUi();
     })
@@ -1659,11 +1739,12 @@
 
   // De microfoonstream mag openstaan zolang de quiz loopt — ook tijdens het
   // fragment, want analysisWanted() bepaalt apart of er geluisterd wordt.
+  // In de luisterstand wordt er niet geantwoord, dus blijft de microfoon dicht.
   function micWindowOpen() {
     return voiceActive &&
       !trainingActive && // het oefenvenster gebruikt de microfoon zelf
       document.visibilityState === "visible" &&
-      state.running;
+      state.running && !listening();
   }
 
   let recognition = null;        // lopende herkenner, of null
@@ -1958,7 +2039,9 @@
       setVoiceHint("🎤 Oefen eerst je stem onder ⚙ — anders kan de app niet meeluisteren");
       return;
     }
-    if (!state.running) { setVoiceHint("🎤 Spraakbediening aan"); return; }
+    // In de luisterstand wordt er niet geantwoord; niet suggereren dat de
+    // app op "ja" of "nee" wacht.
+    if (!state.running || listening()) { setVoiceHint("🎤 Spraakbediening aan"); return; }
     if (!voiceGateOpen()) {
       setVoiceHint("🎤 Zeg “ja” of “nee” zodra het fragment klaar is");
       return;
@@ -2213,18 +2296,20 @@
     } else {
       stopRecognition();
       closeMic("quiz");
-      releaseQuizWakeLock();
+      if (!listening()) releaseQuizWakeLock(); // de luisterstand houdt hem zelf nodig
       setVoiceHint("");
     }
   }
 
   // Zonder dit valt het scherm tijdens een handsfree beurt in slaap, wordt
   // de pagina bevroren en luistert er niets meer mee — precies wanneer je
-  // het scherm juist níet kunt aanraken.
+  // het scherm juist níet kunt aanraken. De luisterstand is net zo goed
+  // handsfree (je tikt niets aan), dus daar geldt hetzelfde.
   let quizWakeLock = null;
   function requestQuizWakeLock() {
     if (quizWakeLock || !navigator.wakeLock) return;
-    if (!voiceActive || !state.running) return;
+    if (!state.running) return;
+    if (!voiceActive && !listening()) return;
     if (document.visibilityState !== "visible") return;
     navigator.wakeLock.request("screen").then(function (lock) {
       quizWakeLock = lock;
@@ -2300,11 +2385,130 @@
   }
 
   // ---------------------------------------------------------------------
+  // Luisterstand: fragmenten achter elkaar afspelen, zonder te antwoorden
+  // ---------------------------------------------------------------------
+  // Soms wil je de woorden gewoon langs horen komen in plaats van ze stuk
+  // voor stuk te beoordelen — onder het rijden, of om de woorden die je het
+  // vaakst fout had er nog eens in te krijgen. Er wordt dan niets geteld:
+  // lastResults en wrongCounts blijven precies zoals ze zijn, zodat luisteren
+  // je overzicht niet vertroebelt. Markeren met ⚑ mag wél, want dat gaat over
+  // de opname en niet over jouw score.
+  function listening() {
+    return state.running && state.mode === "luister";
+  }
+
+  // De fragmenten die bij de gekozen bron horen, in de volgorde waarin je ze
+  // wil horen. Bij "vaakst" eerst shuffelen en dán sorteren, zodat woorden met
+  // evenveel fouten niet elke keer in dezelfde volgorde langskomen.
+  function listenSourceWords() {
+    if (state.listenSource === "alle") {
+      return shuffle(WORDS.slice());
+    }
+    if (state.listenSource === "niet") {
+      return shuffle(WORDS.filter(function (w) {
+        return state.lastResults[w.id] === "niet";
+      }));
+    }
+    if (state.listenSource === "gemarkeerd") {
+      return shuffle(WORDS.filter(function (w) { return !!state.flagged[w.id]; }));
+    }
+    const metFout = WORDS.filter(function (w) { return (state.wrongCounts[w.id] || 0) > 0; });
+    return shuffle(metFout).sort(function (a, b) {
+      return (state.wrongCounts[b.id] || 0) - (state.wrongCounts[a.id] || 0);
+    });
+  }
+
+  function buildListenQueue() {
+    return listenSourceWords().slice(0, state.listenCount);
+  }
+
+  function listenSourceLabel() {
+    if (state.listenSource === "alle") return "alle woorden";
+    if (state.listenSource === "niet") return "niet gekend";
+    if (state.listenSource === "gemarkeerd") return "gemarkeerd als “klopt niet”";
+    return "vaakst fout";
+  }
+
+  function listenEmptyMessage() {
+    if (state.listenSource === "niet") {
+      return "Niets om te luisteren: er staat op dit moment geen enkel woord op “niet gekend”.";
+    }
+    if (state.listenSource === "gemarkeerd") {
+      return "Niets om te luisteren: je hebt nog geen fragmenten met ⚑ gemarkeerd.";
+    }
+    if (state.listenSource === "alle") {
+      return "Niets om te luisteren: de woordenlijst is leeg.";
+    }
+    return "Niets om te luisteren: je hebt nog geen enkel woord fout gehad. Kies onder ⚙ een andere selectie.";
+  }
+
+  // De 🎧-knop start de luisterstand meteen met de keuze die onder ⚙ staat —
+  // in de auto wil je daar geen schermpjes voor open hoeven doen. Tijdens een
+  // quizbeurt kan het niet: er loopt dan al een beurt met antwoorden.
+  function updateListenBtn() {
+    listenBtn.disabled = !WORDS.length || (state.running && !listening());
+    listenBtn.classList.toggle("on", listening());
+    listenBtn.title = listening()
+      ? "Stop met luisteren"
+      : "Luisteren (" + listenSourceLabel() + "): fragmenten achter elkaar afspelen, zonder te antwoorden";
+  }
+
+  // Laat onder ⚙ zien wat de gekozen selectie oplevert: zonder dit zie je pas
+  // bij het starten dat er bijvoorbeeld maar drie woorden aan voldoen.
+  function updateListenInfo() {
+    if (!WORDS.length) { listenInfo.textContent = ""; return; }
+    const beschikbaar = listenSourceWords().length;
+    if (!beschikbaar) {
+      listenInfo.textContent = listenEmptyMessage();
+      return;
+    }
+    const speelt = Math.min(beschikbaar, state.listenCount);
+    listenInfo.textContent =
+      beschikbaar + " fragment" + (beschikbaar === 1 ? "" : "en") + " vallen onder “" +
+      listenSourceLabel() + "”; hiervan " + (speelt === beschikbaar ? "allemaal" : "de eerste " + speelt) +
+      " achter elkaar, met dezelfde pauze ertussen als hierboven.";
+  }
+
+  function startListening() {
+    if (!WORDS.length || state.running) return;
+    const lijst = buildListenQueue();
+    if (!lijst.length) {
+      statusText.textContent = listenEmptyMessage();
+      return;
+    }
+    state.running = true;
+    state.mode = "luister";
+    state.session += 1;
+    const session = state.session;
+    state.queue = lijst;
+    state.queueIndex = -1;
+    startBtn.textContent = "Stop luisteren";
+    settingsBtn.disabled = true;
+    updateListenBtn();
+    setZonesActive(false);
+    syncVoiceInput();        // er wordt niet geantwoord: microfoon blijft dicht
+    updateVoiceStatusText();
+    requestQuizWakeLock();   // handsfree, dus het scherm mag niet in slaap vallen
+    playNext(session);
+  }
+
+  // Na een fragment: wachten en dan door. De fase gaat meteen op "idle", zodat
+  // een tweede melding (een "error" vlak na "ended", bijvoorbeeld) er niet nóg
+  // een wachttijd overheen zet en er twee fragmenten tegelijk gaan lopen.
+  function scheduleListenNext() {
+    if (state.phase !== "listening") return;
+    const session = state.session;
+    state.phase = "idle";
+    state.nextTimer = setTimeout(function () { playNext(session); }, state.pauseMs);
+  }
+
+  // ---------------------------------------------------------------------
   // Quiz flow
   // ---------------------------------------------------------------------
   function startQuiz() {
     if (!WORDS.length || state.running) return;
     state.running = true;
+    state.mode = "quiz";
     state.session += 1;
     const session = state.session;
     state.roundCounts = { gekend: 0, niet: 0 };
@@ -2312,25 +2516,33 @@
     state.queueIndex = -1;
     startBtn.textContent = "Stop quiz";
     settingsBtn.disabled = true;
+    updateListenBtn(); // tijdens een quizbeurt kun je niet gaan luisteren
     requestQuizWakeLock();
     playNext(session); // zet zelf de microfoon in de juiste stand
   }
 
+  // Stopt wat er loopt: een quizbeurt of de luisterstand.
   function stopQuiz() {
+    const wasListening = listening();
     state.running = false;
+    state.mode = "quiz";
     state.session += 1; // maakt alle nog lopende callbacks van deze sessie ongeldig
     if (state.nextTimer) { clearTimeout(state.nextTimer); state.nextTimer = null; }
     player.pause();
     state.phase = "idle";
+    state.currentWord = null;
     startBtn.textContent = "Start quiz";
     settingsBtn.disabled = false;
     replayBtn.disabled = true;
     updateFlagBtn();
+    updateListenBtn();
     setZonesActive(false);
     syncVoiceInput();
     updateVoiceStatusText();
     releaseQuizWakeLock();
-    statusText.textContent = "Quiz gestopt. Start opnieuw wanneer je wil.";
+    statusText.textContent = wasListening
+      ? "Luisteren gestopt. Start opnieuw wanneer je wil."
+      : "Quiz gestopt. Start opnieuw wanneer je wil.";
     showPendingUpdatePrompt();
   }
 
@@ -2397,12 +2609,24 @@
         fragmentFinished = true;
         syncVoiceInput();
         if (name === "NotAllowedError") {
+          // De browser wil een aanraking zien voor hij geluid geeft. In de
+          // luisterstand heeft doorgaan dan geen zin: elk volgend fragment
+          // loopt tegen hetzelfde op. Stoppen en het laten vragen.
+          if (listening()) {
+            stopQuiz();
+            statusText.textContent = "Afspelen werd geblokkeerd. Tik op 🎧 om het luisteren te starten.";
+            return;
+          }
           statusText.textContent = "Tik ergens op het scherm om afspelen toe te staan.";
         } else if (!fromCache) {
           statusText.textContent = notDownloadedMessage();
         } else {
           statusText.textContent = "Afspelen van dit fragment mislukte (" + (name || "onbekende fout") + ").";
         }
+        // In de luisterstand wacht niemand op een antwoord: er komt geen
+        // "ended", dus zelf doorgaan naar het volgende fragment. Anders zou
+        // één onspeelbaar fragment de hele reeks stil leggen.
+        scheduleListenNext();
       });
     });
   }
@@ -2415,18 +2639,27 @@
       return;
     }
     state.currentWord = state.queue[state.queueIndex];
-    state.phase = "answering";
+    state.phase = listening() ? "listening" : "answering";
     updateVoiceStatusText(); // "Gehoord: ja" van het vorige woord weghalen
-    setZonesActive(true);
+    setZonesActive(!listening());
     replayBtn.disabled = false;
     updateFlagBtn(); // ⚑ hoort nu bij dit nieuwe woord
-    statusText.textContent = voiceActive
-      ? "Zeg “ja” of “nee” na het fragment — tikken mag meteen."
-      : "Kies zodra je het weet — hoeft niet te wachten tot het einde.";
+    if (listening()) {
+      const fout = state.wrongCounts[state.currentWord.id] || 0;
+      statusText.textContent =
+        "Luisteren: " + (state.queueIndex + 1) + " van " + state.queue.length +
+        (fout ? " · dit woord had je " + fout + "× fout" : "") + ".";
+    } else {
+      statusText.textContent = voiceActive
+        ? "Zeg “ja” of “nee” na het fragment — tikken mag meteen."
+        : "Kies zodra je het weet — hoeft niet te wachten tot het einde.";
+    }
     playCurrent();
   }
 
   player.addEventListener("ended", function () {
+    // Luisterstand: geen antwoord afwachten, gewoon door naar het volgende.
+    if (state.phase === "listening") { scheduleListenNext(); return; }
     if (state.phase !== "answering") return;
     fragmentFinished = true;
     syncVoiceInput();       // nu pas de microfoon aanzetten
@@ -2439,6 +2672,8 @@
   // Loopt het afspelen ergens halverwege vast, dan komt "ended" nooit en zou
   // de spraakbediening voorgoed blijven wachten. Behandel het als klaar.
   player.addEventListener("error", function () {
+    // Een fragment dat niet laadt mag de luisterreeks niet ophouden.
+    if (state.phase === "listening") { scheduleListenNext(); return; }
     if (state.phase !== "answering") return;
     fragmentFinished = true;
     syncVoiceInput();
@@ -2477,6 +2712,7 @@
 
   function finishRound(session) {
     if (session !== state.session) return;
+    if (listening()) { finishListening(); return; }
     state.lastRoundCounts = {
       gekend: state.roundCounts.gekend,
       niet: state.roundCounts.niet
@@ -2493,8 +2729,33 @@
     setZonesActive(false);
     replayBtn.disabled = true;
     updateFlagBtn();
+    updateListenBtn();
     syncVoiceInput();
     releaseQuizWakeLock();
+    showPendingUpdatePrompt();
+  }
+
+  // Het einde van een luisterbeurt. Er valt niets te scoren, dus alleen
+  // melden hoeveel fragmenten er langsgekomen zijn.
+  function finishListening() {
+    const aantal = state.queue.length;
+    const bron = listenSourceLabel();
+    state.running = false;
+    state.mode = "quiz";
+    state.phase = "idle";
+    state.currentWord = null;
+    startBtn.textContent = "Start quiz";
+    settingsBtn.disabled = false;
+    replayBtn.disabled = true;
+    updateFlagBtn();
+    updateListenBtn();
+    setZonesActive(false);
+    syncVoiceInput();
+    updateVoiceStatusText();
+    releaseQuizWakeLock();
+    statusText.textContent =
+      "Klaar met luisteren: " + aantal + " fragment" + (aantal === 1 ? "" : "en") +
+      " uit “" + bron + "”.";
     showPendingUpdatePrompt();
   }
 
@@ -2747,12 +3008,26 @@
   greenZone.addEventListener("click", function () { handleZoneTap("gekend"); });
 
   replayBtn.addEventListener("click", function () {
-    if (state.phase === "answering" && state.currentWord) playCurrent();
+    if (!state.currentWord) return;
+    if (state.phase === "answering") { playCurrent(); return; }
+    // Luisterstand: ook tijdens de pauze ná een fragment mag je het nog eens
+    // horen. De wachttijd naar het volgende woord vervalt dan — die wordt
+    // opnieuw gezet zodra dit fragment klaar is.
+    if (listening()) {
+      if (state.nextTimer) { clearTimeout(state.nextTimer); state.nextTimer = null; }
+      state.phase = "listening";
+      playCurrent();
+    }
   });
 
   startBtn.addEventListener("click", function () {
     if (!state.running) startQuiz();
     else stopQuiz();
+  });
+
+  listenBtn.addEventListener("click", function () {
+    if (listening()) stopQuiz();
+    else if (!state.running) startListening();
   });
 
   function updateDebugInfo() {
@@ -2793,6 +3068,7 @@
     askActiveVersion();
     updateFlagListButton();
     updateDebugInfo();
+    updateListenInfo();
     settingsModal.classList.remove("hidden");
     // Hertellen kost even; zodra het klaar is staat het juiste aantal er.
     refreshSyncState().then(updateDebugInfo);
@@ -2967,6 +3243,34 @@
     pauseInput.value = val;
     saveState();
   });
+
+  listenSourceSelect.addEventListener("change", function () {
+    state.listenSource = loadListenSource(listenSourceSelect.value);
+    listenSourceSelect.value = state.listenSource;
+    saveState();
+    updateListenBtn(); // de tooltip van 🎧 noemt de gekozen selectie
+    updateListenInfo();
+  });
+
+  listenCountInput.addEventListener("change", function () {
+    state.listenCount = loadListenCount(listenCountInput.value);
+    listenCountInput.value = state.listenCount;
+    saveState();
+    updateListenInfo();
+  });
+
+  listenStartBtn.addEventListener("click", function () {
+    // De waarden meenemen ook als het veld nog "open" staat: op een telefoon
+    // komt "change" pas als het toetsenbord dichtgaat.
+    state.listenSource = loadListenSource(listenSourceSelect.value);
+    state.listenCount = loadListenCount(listenCountInput.value);
+    listenCountInput.value = state.listenCount;
+    saveState();
+    settingsModal.classList.add("hidden");
+    startListening();
+  });
+
+  updateListenBtn();
 })();
 </script>
 </body>

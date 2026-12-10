@@ -115,6 +115,28 @@ Hoe het werkt
      fout; de rest op nul.
    - Geteld wordt over de huidige woordenlijst. Verdwijnt een fragment uit
      de lijst, dan telt zijn teller niet meer mee (maar blijft wel bewaard).
+11. 🎧 speelt fragmenten achter elkaar af zonder dat je iets hoeft te
+   beantwoorden — alleen luisteren dus, bijvoorbeeld onder het rijden of om
+   de woorden die je het vaakst fout had er nog eens in te krijgen.
+   - Onder ⚙ → "Luisteren zonder antwoorden" kies je welke fragmenten het
+     zijn: "vaakst fout gehad" (de hoogste tellers van punt 10 eerst), de
+     woorden die nu op "niet gekend" staan, de met ⚑ gemarkeerde
+     fragmenten, of alle woorden door elkaar. Daarnaast geef je op hoeveel
+     fragmenten er achter elkaar gespeeld worden. Eronder staat hoeveel
+     fragmenten de gekozen selectie oplevert, zodat je niet pas bij het
+     starten ziet dat het er maar een handvol zijn.
+   - Starten kan daar meteen, of later met 🎧 in de bedieningsbalk: die
+     gebruikt de keuze die onder ⚙ staat, zodat je er onderweg geen scherm
+     voor open hoeft te doen. Nog eens tikken stopt het luisteren.
+   - Er wordt niets geteld: je antwoorden, je fouten-teller en de score
+     bovenin blijven precies zoals ze waren. Rood/groen doen tijdens het
+     luisteren dan ook niets, en de microfoon blijft dicht — er valt niets
+     te antwoorden. ⚑ werkt wél gewoon door, want dat gaat over de opname.
+   - 🔁 speelt het fragment dat net langskwam nog eens af, ook tijdens de
+     pauze erna. De pauze tussen de fragmenten is dezelfde instelling als
+     bij de quiz. Het scherm blijft aan zolang er geluisterd wordt.
+   - Een fragment dat niet afgespeeld kan worden (nog niet gedownload) wordt
+     overgeslagen in plaats van dat de reeks blijft hangen.
 
 Techniek
 - De mp3's blijven gewone losse bestanden in de map "mp3" (niet ingebakken
